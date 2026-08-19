@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Platform Yönetimi — Firmalar</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f0f2f5;color:#1a1a2e;padding:24px}
+.wrap{max-width:720px;margin:0 auto}
+h1{font-size:20px;font-weight:800;color:#0f2044;margin-bottom:4px}
+p.sub{font-size:12px;color:#6b7fa3;margin-bottom:20px}
+.card{background:#fff;border-radius:12px;border:1px solid #e8edf2;padding:20px;margin-bottom:16px}
+.card h2{font-size:14px;font-weight:800;color:#0f2044;margin-bottom:12px}
+label{display:block;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+input{width:100%;padding:9px 11px;border:1.5px solid #dde3ed;border-radius:7px;font-size:13px;margin-bottom:12px;outline:none}
+input:focus{border-color:#1565c0}
+button{background:#0f2044;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer}
+button:hover{background:#1a3a6e}
+button:disabled{background:#9aa5b4;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;padding:8px;background:#f5f7fb;font-weight:800;color:#4a5568;border-bottom:2px solid #e8edf2}
+td{padding:8px;border-bottom:1px solid #f0f3f7}
+.msg{font-size:12px;font-weight:700;margin-top:8px;padding:8px 12px;border-radius:6px}
+.msg.ok{background:#f0fff4;color:#1a6b3c;border:1px solid #c8e6c9}
+.msg.err{background:#fff0f0;color:#c62828;border:1px solid #ffcdd2}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+code{background:#f0f3f7;padding:2px 6px;border-radius:4px;font-size:11px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏢 Platform Yönetimi</h1>
+  <p class="sub">Yeni müşteri firmaları oluşturun. Bu sayfa normal kullanıcı arayüzünden ayrıdır — sadece platform anahtarını bilenler erişebilir.</p>
+
+  <div class="card">
+    <h2>Platform Anahtarı</h2>
+    <label>PLATFORM_ADMIN_KEY</label>
+    <input id="platformKey" type="password" placeholder="Render'da ayarladığınız PLATFORM_ADMIN_KEY değeri">
+    <button onclick="saveKeyAndLoad()">Kaydet ve Firmaları Getir</button>
+    <div id="keyMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Mevcut Firmalar</h2>
+    <div id="companiesArea">Henüz yüklenmedi.</div>
+  </div>
+
+  <div class="card">
+    <h2>Yeni Firma Oluştur</h2>
+    <label>Firma Adı</label>
+    <input id="cName" placeholder="Örn. Acme Plastik San. Tic.">
+    <label>Firma Kodu (personelin girişte kullanacağı — benzersiz olmalı)</label>
+    <input id="cCode" placeholder="Örn. ACME2026">
+    <div class="grid2">
+      <div>
+        <label>İlk Yönetici Kullanıcı Adı</label>
+        <input id="cUser" placeholder="Örn. admin">
+      </div>
+      <div>
+        <label>İlk Yönetici Şifresi</label>
+        <input id="cPass" type="text" placeholder="En az 6 karakter">
+      </div>
+    </div>
+    <button onclick="createCompany()">➕ Firma Oluştur</button>
+    <div id="createMsg"></div>
+  </div>
+</div>
+
+<script>
+function getKey(){ return localStorage.getItem("platform_admin_key") || ""; }
+function setMsg(id, text, ok){
+  var el = document.getElementById(id);
+  el.innerHTML = text ? '<div class="msg ' + (ok?'ok':'err') + '">' + text + '</div>' : '';
+}
+async function apiCall(path, method, body){
+  var res = await fetch(path, {
+    method: method || "GET",
+    headers: { "Content-Type": "application/json", "X-Platform-Key": getKey() },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  var data = await res.json().catch(function(){ return {}; });
+  if(!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+function renderCompanies(list){
+  if(!list.length){ document.getElementById("companiesArea").innerHTML = "Henüz firma yok."; return; }
+  var rows = list.map(function(c){
+    return "<tr><td>" + c.name + "</td><td><code>" + c.login_code + "</code></td><td>" + (c.active ? "✅ Aktif" : "⛔ Pasif") + "</td></tr>";
+  }).join("");
+  document.getElementById("companiesArea").innerHTML =
+    "<table><thead><tr><th>Firma Adı</th><th>Firma Kodu</th><th>Durum</th></tr></thead><tbody>" + rows + "</tbody></table>";
+}
+async function loadCompanies(){
+  try {
+    var list = await apiCall("/api/companies");
+    renderCompanies(list);
+  } catch(e) {
+    document.getElementById("companiesArea").innerHTML = "";
+    setMsg("keyMsg", "❌ " + e.message, false);
+  }
+}
+function saveKeyAndLoad(){
+  var v = document.getElementById("platformKey").value.trim();
+  if(!v){ setMsg("keyMsg", "❌ Anahtar boş olamaz", false); return; }
+  localStorage.setItem("platform_admin_key", v);
+  setMsg("keyMsg", "", true);
+  loadCompanies();
+}
+async function createCompany(){
+  var name = document.getElementById("cName").value.trim();
+  var loginCode = document.getElementById("cCode").value.trim();
+  var adminUsername = document.getElementById("cUser").value.trim();
+  var adminPassword = document.getElementById("cPass").value;
+  if(!name || !loginCode || !adminUsername || !adminPassword){
+    setMsg("createMsg", "❌ Tüm alanları doldurun", false); return;
+  }
+  try {
+    await apiCall("/api/companies", "POST", { name: name, loginCode: loginCode, adminUsername: adminUsername, adminPassword: adminPassword });
+    setMsg("createMsg", "✅ Firma oluşturuldu. Giriş ekranında Firma Kodu: " + loginCode, true);
+    document.getElementById("cName").value = "";
+    document.getElementById("cCode").value = "";
+    document.getElementById("cUser").value = "";
+    document.getElementById("cPass").value = "";
+    loadCompanies();
+  } catch(e) {
+    setMsg("createMsg", "❌ " + e.message, false);
+  }
+}
+// Sayfa açılışında kayıtlı anahtar varsa otomatik doldur ve listele
+(function(){
+  var saved = getKey();
+  if(saved){ document.getElementById("platformKey").value = saved; loadCompanies(); }
+})();
+</script>
+</body>
+</html>
